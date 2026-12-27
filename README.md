@@ -67,6 +67,7 @@ Its own files are in `%LOCALAPPDATA%\Open Recovery`: counts, folder and model na
 No packages are needed to run it. The browser checks need Node and Playwright.
 
 ```powershell
+app\build.cmd              # builds Open Recovery.exe with the compiler in Windows
 python -m unittest discover -s tests -p "test_*.py"
 npm i playwright; npx playwright install chromium
 node tests\nav_check.cjs
@@ -74,7 +75,6 @@ node tests\insights_check.cjs
 node tests\usage_check.cjs
 node tests\mock_check.cjs
 node tests\workspace_check.cjs
-app\build.cmd              # builds Open Recovery.exe with the compiler in Windows
 python app\package.py      # makes the zip in dist\
 node docs\shots.cjs        # takes the pictures again
 ```

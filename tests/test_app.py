@@ -195,6 +195,7 @@ class AppTest(unittest.TestCase):
             self.assertEqual(server.requests_seen, before)
         finally: self.close(server)
 
+    @unittest.skipUnless(app.EXE.is_file(), "build the exe first: app\\build.cmd")
     def test_the_exe_runs_the_script_beside_it(self):
         with tempfile.TemporaryDirectory(prefix="open recovery ") as d:
             shutil.copy(app.EXE, d)
