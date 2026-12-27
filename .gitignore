@@ -1,0 +1,26 @@
+# Only what the app needs is in the repository. Old versions and test output stay on this PC.
+__pycache__/
+*.pyc
+*.log
+dist/
+staged/
+archive/
+prototype/
+scripts/
+node_modules/
+OVERVIEW.md
+Open Recovery.exe
+open-dashboard.cmd
+mock/session-bank*.html
+mock/failures-patterns-options.html
+variants/linear-v1.html
+variants/workspace.html
+tests/.*/
+tests/out/
+tests/*-out/
+tests/consistency/
+tests/slop/
+tests/usage_real.py
+tests/import_id_experiment.py
+tests/opencode_drill.py
+tests/verify_oc_ledger.py

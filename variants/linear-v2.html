@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Open Recovery</title>
+<!-- Reads /api/sessions, which never contains transcript text. -->
+<!-- Family rules (slop attack on linear-v1, then a consistency audit, 2026-12-26)
+  Checked by tests/consistency/rules.json: sh tests/consistency/run.sh linear-v2
+  Rows:      status, title, facts. The title gets the space first; facts drop out before it is cut.
+  Details:   Close and Escape work at every size. Picking a session opens them again.
+  Restore:   one button, in the details of the session you picked. Never in the list.
+  Selected:  one lifted surface, in the list and the sidebar. The selected session speaks in the pane only.
+  Status:    colour means attention. Idle is neutral, because only the last reply is known to have finished.
+  Messages:  same left edge and place as the list they replace. Nothing is counted until it was read.
+  Buttons:   28 tall, the filled one 32. All 44 on a phone.
+  Stopped:   commands with no saved result are named above Restore. Never called safe, failed or finished.
+  Views:     the sidebar is the same on every page: views, projects, insights. On a phone, one menu holds the same.
+  Scrolling: no visible scroll bars. Wheel, touch and keys still work.
+  States:    rest, pointer over, pressed, busy, done. Busy is dimmer, says -ing, and ignores the pointer. One filled button per view.
+  Type:      11 for facts, 12 for text, results and errors, 16 for titles. On a phone 15, 16 and 24.
+  Edges:     words start 12 from the edge of every panel. The warning uses 16. On a phone 16 and 24.
+  Words:     the act is Restore, from button to warning. One name per status and per group. Titles have no full stop.
+  Feedback:  every act answers where it was pressed. A busy button ignores the pointer.
+  Motion:    press feedback, overlays and results only. Overlays leave faster than they arrive.
+             Moving through the list is instant. -->
+<style>
+  @font-face { font-family: "Inter"; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin-var.woff2") format("woff2"); }
+  :root { --sans: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif; }
+  :root {
+    color-scheme: dark;
+    --bg: #010102; --surface: #0f1011; --hover: #151618; --selected: #212227; --line: #23252a; --line-2: #34343a; --line-3: #5a5c66; --busy: #34395f;
+    --ink: #f7f8f8; --ink-2: #d0d6e0; --muted: #8a8f98;
+    --action: #5e6ad2; --action-press: #525dc0; --on-action: #ffffff; --focus: #828fff;
+    --mid: #f2c94c; --done: #8a8f98; --err: #eb5757; --run: #d0d6e0;
+    --r: 6px; --card-r: 8px; --bad-text: #ff8f8f; --ok-text: #58c472;
+    /* One size for the window, one for a phone. */
+    --t-s: 11px; --t: 12px; --t-l: 16px; --track: -0.2px; --icon: 14px; --ctl: 28px; --main: 32px; --row: 36px; --pad: 12px; --facts: 72px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { container: page / inline-size; background: var(--bg); color: var(--ink); font: 400 var(--t)/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+  ul { list-style: none; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+  svg { display: block; flex: none; width: var(--icon); height: var(--icon); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .app, dialog { font-size: var(--t); }
+  .app { display: grid; grid-template-columns: 200px minmax(0, 1fr); height: 100%; }
+
+  /* Sidebar */
+  .side { padding: 8px; overflow: auto; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 600; }
+  .brand svg { color: var(--action); }
+  .side h2 { display: flex; align-items: center; gap: 8px; padding: 12px 8px 4px; font-size: var(--t-s); font-weight: 500; color: var(--muted); }
+  .nav { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--ctl); padding: 0 8px; border-radius: var(--r); color: var(--ink-2); text-decoration: none; }
+  .nav span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav .n { font-size: var(--t-s); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .nav[aria-current] { background: var(--selected); color: var(--ink); font-weight: 500; }
+
+
+  /* Toolbar */
+  .main { min-width: 0; margin: 8px 8px 8px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-r); display: flex; flex-direction: column; overflow: hidden; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px var(--pad); flex: none; }
+  .bar .gap { flex: 1; }
+  .field, .btn { min-height: var(--ctl); border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); padding: 0 8px; }
+  .field::placeholder { color: var(--muted); opacity: 1; }
+  #q { flex: 0 1 168px; width: 168px; min-width: 144px; }
+  select.field { padding: 1px 4px 0; } /* centred on a whole pixel, so the words stay sharp */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 500; white-space: nowrap; }
+  .btn { transition: transform 160ms var(--ease-out); }
+  .btn:not([aria-disabled]):active { transform: scale(0.97); }
+  .btn[aria-disabled] { cursor: default; color: var(--muted); }
+  .field[disabled] { opacity: 0.5; }
+  .btn.primary { background: var(--action); border-color: var(--action); color: var(--on-action); min-height: var(--main); padding: 0 12px; }
+  .btn.primary:not([aria-disabled]):active { background: var(--action-press); }
+  .btn.primary[aria-disabled] { background: var(--busy); border-color: var(--busy); color: var(--ink-2); }
+  .stamp { font-size: var(--t-s); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #refresh { width: 92px; }
+  #view-m { display: none; }
+  .page-title { font-size: var(--t); font-weight: 500; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* No scroll bars. Everything still scrolls by wheel, touch and keys. */
+  .side, .scroll, #detail { scrollbar-width: none; }
+
+  /* Content */
+  .body { flex: 1; min-height: 0; display: flex; }
+  .scroll { flex: 1; min-width: 0; overflow: auto; container: list / inline-size; }
+  .crash { display: flex; gap: 8px; }
+  .crash b { font-weight: 600; }
+  .crash p + p { color: var(--muted); }
+  .crash svg { color: var(--mid); margin-top: 2px; }
+  .problem { color: var(--bad-text); overflow-wrap: anywhere; }
+  .empty { padding: 16px var(--pad); }
+  /* A result arrives once, where the button was pressed. */
+  .go p.new { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+  @starting-style { .go p.new { opacity: 0; transform: translateY(4px); } }
+  /* A load under 300ms shows nothing, so the words never flash. */
+  .loading { animation: show 0s 300ms both; }
+  @keyframes show { from { visibility: hidden; } }
+  .empty h2, dialog h2, #detail h2 { font-size: var(--t-l); font-weight: 600; line-height: 1.3; letter-spacing: var(--track); }
+  .empty p { color: var(--muted); max-width: 60ch; margin: 4px 0 12px; }
+  .empty code { font-size: var(--t-s); color: var(--ink); }
+  .ghead { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+  .ghead .n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .row { position: relative; display: grid; align-items: center; column-gap: 12px; min-height: var(--row); }
+  .row > * { min-width: 0; }
+  .title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title::after { content: ""; position: absolute; inset: 0; border-radius: var(--r); }
+  .title:focus-visible { outline: none; }
+  .title:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .cell { color: var(--muted); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msg { grid-column: 2 / -1; padding: 0 0 8px; overflow-wrap: anywhere; }
+  .msg.bad { color: var(--bad-text); } .msg.ok { color: var(--ok-text); }
+  .mid_task { color: var(--mid); } .finished { color: var(--done); } .error { color: var(--err); } .open { color: var(--run); }
+
+  /* The selected session speaks in the pane, so its row stays quiet. */
+  .row.sel .msg { display: none; }
+
+  /* Detail */
+  #detail { overflow: auto; background: var(--surface); }
+  #detail[hidden] { display: none; }
+  .dhead { display: flex; justify-content: space-between; align-items: center; min-height: var(--ctl); color: var(--muted); font-size: var(--t-s); }
+  /* Quiet, so Restore is the only main button here. The x lines up with the edge of the box below. */
+  #close { width: var(--ctl); padding: 0; margin-right: calc((var(--icon) - var(--ctl)) / 2); border-color: transparent; background: none; color: var(--muted); }
+  #detail h2 { overflow-wrap: anywhere; }
+  .go { margin: 12px 0 16px; }
+  /* Commands with no saved result when the PC stopped. It sits above Restore, because it changes what you do next. */
+  .cut { margin-top: 12px; padding: 8px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--hover); display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); gap: 4px 8px; }
+  .cut > * { grid-column: 2; overflow-wrap: anywhere; }
+  .cut svg { grid-column: 1; color: var(--mid); margin-top: 2px; }
+  .cut h3 { font-size: var(--t); font-weight: 500; }
+  .cut li { color: var(--ink-2); }
+  .cut p { font-size: var(--t-s); color: var(--muted); }
+  .go p { margin-top: 8px; font-size: var(--t-s); color: var(--muted); overflow-wrap: anywhere; }
+  .go p:is(.bad, .ok) { font-size: var(--t); color: var(--bad-text); } .go p.ok { color: var(--ok-text); }
+  dl { display: grid; grid-template-columns: var(--facts) minmax(0, 1fr); gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+  dt { color: var(--muted); }
+  dd { overflow-wrap: anywhere; }
+  dd .st { display: flex; align-items: center; gap: 8px; }
+
+  dialog { width: min(336px, calc(100% - 32px)); padding: 16px; border: 1px solid var(--line-2); border-radius: var(--card-r); background: var(--surface); color: var(--ink); }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog, dialog::backdrop { opacity: 0; transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out), overlay 120ms allow-discrete, display 120ms allow-discrete; }
+  dialog { transform: scale(0.97); }
+  dialog[open], dialog[open]::backdrop { opacity: 1; transform: none; transition-duration: 180ms; }
+  @starting-style { dialog[open], dialog[open]::backdrop { opacity: 0; } dialog[open] { transform: scale(0.97); } }
+  dialog p { margin: 8px 0 16px; color: var(--muted); overflow-wrap: anywhere; }
+  dialog div { display: flex; justify-content: flex-end; gap: 8px; }
+  dialog .btn { min-height: var(--main); }
+
+  /* Linear: inset dark panel, dense grouped list, fixed detail pane */
+  .bar { border-bottom: 1px solid var(--line); }
+  .crash { padding: 8px var(--pad); border-bottom: 1px solid var(--line); }
+  .problem { padding: 8px var(--pad); border-bottom: 1px solid var(--line); }
+  .ghead { font-size: var(--t-s); min-height: var(--main); padding: 0 var(--pad); background: var(--hover); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  .row { grid-template-columns: 100px minmax(0, 1fr) 64px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); }
+  .row .status { display: flex; align-items: center; gap: 8px; }
+  .row .status b { font-weight: 400; font-size: var(--t-s); color: var(--ink-2); white-space: nowrap; }
+  .row:is(.sel, :active), .nav:active { background: var(--selected); }
+  .time { text-align: right; }
+  #detail { width: 272px; flex: none; border-left: 1px solid var(--line); padding: 8px var(--pad) 16px; }
+  #detail h2 { margin-top: 4px; }
+  @media (hover: hover) and (pointer: fine) {
+    .row:not(.sel, :active):hover, .nav:not([aria-current], :active):hover { background: var(--hover); }
+    .field:not([disabled]):hover { border-color: var(--line-3); }
+    .btn:not(.primary, [aria-disabled]):hover { background: var(--selected); }
+    #close:hover { background: var(--selected); color: var(--ink); }
+    .btn.primary:not([aria-disabled]):hover { background: var(--action-press); }
+  }
+
+  /* Linear's pane becomes an overlay when the list would get too narrow */
+  @container page (max-width: 959px) {
+    #detail { position: fixed; inset: 0 0 0 auto; width: 280px; z-index: 5; transition: transform 240ms var(--ease-drawer), display 240ms allow-discrete; }
+    #detail[hidden] { transform: translateX(100%); transition-duration: 180ms; }
+    @starting-style { #detail { transform: translateX(100%); } }
+  }
+  .row :is(.project, .tool) { display: none; }
+  /* Facts follow the room the list has, not the window: closing the details brings them back. */
+  @container list (min-width: 600px) {
+    .row { grid-template-columns: 100px minmax(0, 1fr) 100px 64px; }
+    .row .project { display: block; }
+  }
+  @container list (min-width: 700px) {
+    .row { grid-template-columns: 100px minmax(0, 1fr) 100px 72px 64px; }
+    .row .tool { display: block; }
+  }
+  @container page (max-width: 1039px) { .stamp { display: none; } }
+  @container page (max-width: 959px) { .page-title { position: absolute; clip-path: inset(50%); } #q { flex: 1 1 0; } .bar .gap { display: none; } }
+  @container page (max-width: 719px) { #group { display: none; } }
+  @container page (max-width: 599px) {
+    .app, dialog { --t-s: 15px; --t: 16px; --t-l: 24px; --track: -0.4px; --icon: 20px; --ctl: 44px; --main: 44px; --pad: 16px; --facts: 104px; --r: 8px; --card-r: 12px; }
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .side { display: none; }
+    .main { margin: 0; border: 0; border-radius: 0; }
+    .bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    #view-m, #tool { display: block; grid-column: span 3; }
+    #q { grid-column: 1 / 5; width: 100%; }
+    #refresh { padding: 0; width: auto; grid-column: 5 / -1; }
+    /* Phone rows: the title in full, then status and time under it. */
+    .row { grid-template-columns: minmax(0, 1fr) max-content; row-gap: 4px; padding: 12px var(--pad); }
+    .row .title { order: -1; grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .row .msg { grid-column: 1 / -1; padding: 0; }
+    #detail { width: 100%; border: 0; padding: 12px var(--pad) 32px; }
+    select.field { padding: 0 8px; }
+    #detail .btn.primary { width: 100%; }
+    dialog { width: min(480px, calc(100% - 32px)); padding: 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn, #detail { transition: none !important; }
+    .btn:not([aria-disabled]):active, dialog, .go p.new { transform: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" id="side" aria-label="Views"></nav>
+  <main class="main" id="main">
+    <div class="bar">
+      <h1 class="page-title" id="bar-title">All sessions</h1>
+      <select class="field" id="view-m" aria-label="View"></select>
+      <select class="field" id="tool" aria-label="Tool">
+        <option value="">All tools</option><option value="claude">Claude Code</option><option value="opencode">OpenCode</option>
+      </select>
+      <select class="field" id="group" aria-label="Group by">
+        <option value="time">Group: time</option><option value="project">Group: project</option><option value="status">Group: status</option>
+      </select>
+      <span class="gap"></span>
+      <span class="stamp" id="stamp"></span>
+      <input class="field" id="q" type="search" placeholder="Search title or folder" aria-label="Search title or folder" autocomplete="off" />
+      <button class="btn" type="button" id="refresh">Refresh</button>
+    </div>
+    <div class="body"><div class="scroll" id="list"></div><aside id="detail" aria-label="Session details" hidden></aside></div>
+  </main>
+</div>
+<div class="sr" role="status" id="say"></div>
+<dialog id="dlg" aria-labelledby="dlg-t">
+  <h2 id="dlg-t">Restore this session anyway?</h2><p id="dlg-p"></p>
+  <div><button class="btn" type="button" id="cancel">Cancel</button><button class="btn primary" type="button" id="confirm">Restore anyway</button></div>
+</dialog>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  /* shell:start. The same text in every page, and tests/test_app.py compares them: one sidebar, one menu on a phone. */
+  var PAGES = [["/usage", "Tokens and cost"], ["/failures", "Repeated failures"], ["/patterns", "Working patterns"]];
+  var LOGO = '<svg class="logo" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8A5.5 5.5 0 1 1 8 2.5c1.9 0 3.5.9 4.5 2.3M13 2v3h-3"/></svg>';
+  // One line drawing for each group, so the groups can be told apart at a glance.
+  function groupHtml(name, d) { return '<h2><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>' + name + "</h2>"; }
+  var INSIGHTS = "M3 13V9M8 13V3M13 13V6.5", PROJECTS = "M2 12.5v-9h4.2l1.6 2H14v7z";
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function status(s) { return s.group === "open" ? "open" : ["mid_task", "error", "finished"].indexOf(s.state) < 0 ? "error" : s.state; }
+  function project(s) { return s.folder.split(/[\\/]/).filter(Boolean).pop() || s.folder; }
+  function viewsOf(list) {
+    var v = [["all", "All sessions", function () { return true; }],
+      ["restart", "Active before the restart", function (s) { return s.group === "before_shutdown"; }],
+      ["mid_task", "Interrupted", function (s) { return status(s) === "mid_task"; }],
+      ["error", "Ended in error", function (s) { return status(s) === "error"; }],
+      ["open", "Open now", function (s) { return s.group === "open"; }]];
+    var seen = {}, order = [];
+    list.forEach(function (s) { if (!seen[s.folder]) { seen[s.folder] = 0; order.push(s.folder); } seen[s.folder]++; });
+    order.sort(function (a, b) { return seen[b] - seen[a]; });
+    order.slice(0, 8).forEach(function (f) { v.push(["p:" + f, project({ folder: f }), function (s) { return s.folder === f; }, true]); });
+    return v.map(function (x) { return { id: x[0], name: x[1], test: x[2], project: x[3], n: list.filter(x[2]).length }; });
+  }
+  // here: the view or the page you are on. home: this is the sessions page, so a view opens without leaving it.
+  function sideHtml(vs, here, counted, home) {
+    var view = function (x) {
+      var on = x.id === here ? ' aria-current="true"' : "", words = "<span>" + esc(x.name) + "</span>" + (counted ? '<span class="n">' + x.n + "</span>" : "");
+      return home ? '<button type="button" class="nav" data-view="' + esc(x.id) + '"' + on + ">" + words + "</button>" : '<a class="nav" href="/#view=' + encodeURIComponent(x.id) + '">' + words + "</a>";
+    };
+    var page = function (x) { return '<a class="nav" href="' + x[0] + '"' + (x[0] === here ? ' aria-current="page"' : "") + "><span>" + x[1] + "</span></a>"; };
+    var projects = vs.filter(function (x) { return x.project; });
+    return '<div class="brand">' + LOGO + "Open Recovery</div>" + vs.filter(function (x) { return !x.project; }).map(view).join("") +
+      (projects.length ? groupHtml("Projects", PROJECTS) + projects.map(view).join("") : "") + groupHtml("Insights", INSIGHTS) + PAGES.map(page).join("");
+  }
+  function menuHtml(vs, here, counted) {
+    var option = function (id, name) { return '<option value="' + esc(id) + '"' + (id === here ? " selected" : "") + ">" + esc(name) + "</option>"; };
+    var view = function (x) { return option(x.id, x.name + (counted ? " (" + x.n + ")" : "")); }, page = function (x) { return option(x[0], x[1]); };
+    var projects = vs.filter(function (x) { return x.project; });
+    return vs.filter(function (x) { return !x.project; }).map(view).join("") + (projects.length ? '<optgroup label="Projects">' + projects.map(view).join("") + "</optgroup>" : "") +
+      '<optgroup label="Insights">' + PAGES.map(page).join("") + "</optgroup>";
+  }
+  function keep(list) { try { sessionStorage.setItem("side", JSON.stringify(list.map(function (s) { return { folder: s.folder, group: s.group, state: s.state }; }))); } catch (e) { /* the next page counts for itself */ } }
+  /* shell:end */
+  var TOOL = { claude: "Claude Code", opencode: "OpenCode" };
+  var STATE = { mid_task: "Interrupted", error: "Ended in error", finished: "Idle", open: "Open now" };
+  var LONG = { mid_task: "Interrupted mid-task", error: "Ended in error", finished: "Idle, last reply finished", open: "Open now" };
+  var TIME = { before_shutdown: "Active before the restart", open: "Open now", earlier: "Earlier sessions" };
+  var ICON = {
+    mid_task: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" stroke="none"/>',
+    finished: '<circle cx="8" cy="8" r="6"/>',
+    error: '<circle cx="8" cy="8" r="6"/><path d="m6 6 4 4m0-4-4 4"/>',
+    open: '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>',
+    warn: '<path d="M8 2 1.8 13.2h12.4zM8 6.5v3M8 11.4v.1"/>',
+    x: '<path d="m4 4 8 8m0-8-8 8"/>'
+  };
+  var data = null, failed = false, view = "all", sel = null, pending = null, notes = {}, lastFocus = null, told, shut = false, wanted; // shut: the person closed the details on a wide screen
+
+  function icon(k) { return '<svg class="' + k + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[k] + "</svg>"; }
+  function key(s) { return s.source + "|" + s.id; }
+  function ago(t) {
+    var m = Math.round(Math.max(0, Date.now() / 1000 - t) / 60);
+    return m < 2 ? "just now" : m < 60 ? m + " min ago" : m < 2160 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago";
+  }
+  function when(t) { return new Date(t * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+  function all() { return data ? data.sessions : []; }
+  function find(k) { return all().find(function (s) { return key(s) === k; }); }
+  function pinned() { return innerWidth >= 960; }
+  function beside() { return pinned() && !shut; }
+
+  function views() { return viewsOf(all()); }
+  function visible(v) {
+    var q = $("q").value.trim().toLowerCase(), tool = $("tool").value;
+    return all().filter(function (s) { return v.test(s) && (!tool || s.source === tool) && (!q || (s.title + " " + s.folder).toLowerCase().includes(q)); });
+  }
+  function groups(list) {
+    var by = $("group").value, map = {}, out = [];
+    list.forEach(function (s) {
+      var k = by === "time" ? s.group : by === "status" ? status(s) : s.folder;
+      if (!map[k]) { map[k] = { k: k, name: by === "time" ? TIME[k] || k : by === "status" ? STATE[k] : project(s), rows: [] }; out.push(map[k]); }
+      map[k].rows.push(s);
+    });
+    var order = by === "time" ? Object.keys(TIME) : by === "status" ? Object.keys(STATE) : null;
+    if (order) out.sort(function (a, b) { return order.indexOf(a.k) - order.indexOf(b.k); });
+    return out;
+  }
+
+  function button(s) {
+    var n = notes[key(s)], busy = n && n.busy;
+    return '<button class="btn primary" type="button" data-restore="' + esc(key(s)) + '"' + (busy ? ' aria-disabled="true"' : "") + ' aria-label="' + esc((busy ? "Restoring… " : "Restore ") + s.title) + '">' +
+      (busy ? "Restoring…" : "Restore") + "</button>";
+  }
+  function row(s) {
+    var k = key(s), st = status(s), n = notes[k];
+    return '<li class="row' + (k === sel ? " sel" : "") + (n && n.text ? " told" : "") + '" data-row="' + esc(k) + '">' +
+      '<span class="status">' + icon(st) + '<b id="' + esc("st-" + s.id) + '">' + STATE[st] + "</b></span>" +
+      '<button class="title" type="button" data-select="' + esc(k) + '" aria-describedby="' + esc("st-" + s.id) + '" title="' + esc(s.title) + '">' + esc(s.title) + "</button>" +
+      '<span class="cell project" title="' + esc(s.folder) + '">' + esc(project(s)) + '</span><span class="cell tool">' + esc(TOOL[s.source] || s.source) + "</span>" +
+      '<span class="cell time" title="' + esc(when(s.last_active)) + '">' + ago(s.last_active) + "</span>" +
+      (n && n.text ? '<span class="msg ' + (n.ok ? "ok" : "bad") + '">' + esc(n.text) + "</span>" : "") + "</li>";
+  }
+  function message(h, p, extra) { return '<div class="empty"><h2>' + h + "</h2><p>" + p + "</p>" + (extra || "") + "</div>"; }
+
+  function listHtml(v) {
+    var html = "";
+    if (failed) html += message("Open Recovery is not reachable", "Double-click Open Recovery, then press Refresh.");
+    else if (!data) html += '<div class="loading">' + message("Looking for sessions…", "Reading Claude Code and OpenCode on this PC.") + "</div>";
+    else {
+      if (data.unexpected && data.boot) html += '<div class="crash">' + icon("warn") + "<div><p><b>Your PC restarted unexpectedly</b> around " + esc(when(data.boot)) + ".</p><p>Restore the session you were working in.</p></div></div>";
+      data.problems.forEach(function (p) { html += '<p class="problem">' + (p.damaged ? esc(p.source) + ": " + esc(p.error) + ", so " + (p.damaged > 1 ? "they are" : "it is") + " not shown here." : esc(p.source) + " could not be read, so its sessions are not shown here. Press Refresh to try again. Reason: " + esc(p.error)) + "</p>"; });
+      var list = visible(v);
+      if (!all().length) { if (!data.problems.length) html += message("No sessions found", "Open Recovery looks in Claude Code and OpenCode on this PC. Start a session in either one, then press Refresh."); }
+      else if (!list.length) html += message("No sessions match", "Try another word, tool or view.", '<button class="btn" type="button" data-clear>Clear filters</button>');
+      else groups(list).forEach(function (g) {
+        html += '<section class="group"><h2 class="ghead">' + esc(g.name) + '<span class="n">' + g.rows.length + '</span></h2><div class="table">' +
+          "<ul>" + g.rows.map(row).join("") + "</ul></div></section>";
+      });
+    }
+    return html;
+  }
+  var CLOSE = '<button class="btn" type="button" id="close" aria-label="Close details" title="Close (Esc)">' + icon("x") + "</button>";
+  function cutHtml(c) {
+    if (!c) return "";
+    var more = c.commands.length - 3;
+    return '<section class="cut">' + icon("warn") + "<h3>No result before the PC stopped</h3><ul>" + c.commands.slice(0, 3).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") +
+      (more > 0 ? "<li>and " + more + " more</li>" : "") + "</ul><p>" + esc(when(c.at)) + ". They may or may not have finished, so check before repeating.</p></section>";
+  }
+  function detailHtml(s) {
+    var st = status(s), n = notes[key(s)], fresh = n && n.fresh ? " new" : "";
+    var go = s.group === "open" ? "<p id='result' tabindex='-1'>Already running on this PC. Look for its terminal window.</p>"
+      : n && n.ok ? '<p id="result" tabindex="-1" class="ok' + fresh + '">' + esc(n.text) + "</p>"
+      : button(s) + (n && n.text ? '<p class="bad' + fresh + '">' + esc(n.text) + "</p>" : "<p>Opens a terminal and continues this session in " + esc(TOOL[s.source] || s.source) + "." + (s.source === "opencode" ? " You confirm first." : s.stopped ? " Open Recovery will try to pass it a note about the commands above." : "") + "</p>");
+    return '<div class="dhead"><span>' + esc(project(s)) + '</span>' + CLOSE + '</div><h2>' + esc(s.title) + '</h2>' + cutHtml(s.stopped) + '<div class="go">' + go + "</div><dl>" +
+      '<dt>Status</dt><dd><span class="st status">' + icon(st) + LONG[st] + "</span></dd>" +
+      "<dt>Tool</dt><dd>" + esc(TOOL[s.source] || s.source) + "</dd><dt>Last active</dt><dd>" + esc(when(s.last_active)) + "</dd><dt>Folder</dt><dd>" + esc(s.folder) + "</dd><dt>Session ID</dt><dd>" + esc(s.id) + "</dd></dl>";
+  }
+
+  // Rebuilding the page must not lose the keyboard's place or the scroll position.
+  function focusKey(e) {
+    if (!e || e === document.body) return null;
+    if (e.id) return "#" + CSS.escape(e.id);
+    if (e.matches("a.nav")) return '#side a[href="' + CSS.escape(e.getAttribute("href")) + '"]';
+    var a = ["data-select", "data-restore", "data-view"].find(function (x) { return e.hasAttribute(x); });
+    return a ? (e.closest("#detail") ? "#detail " : ":not(#detail) ") + "[" + a + '="' + CSS.escape(e.getAttribute(a)) + '"]' : null;
+  }
+  // The view is in the address, so other pages can link to it and Back returns to it.
+  function asked() { var m = /^#view=(.+)/.exec(location.hash); try { return m ? decodeURIComponent(m[1]) : "all"; } catch (e) { return "all"; } }
+  function go(id) {
+    view = id; wanted = null;
+    try { history.replaceState(null, "", id === "all" ? location.pathname + location.search : "#view=" + encodeURIComponent(id)); } catch (e) { /* the mock has no address */ }
+    render();
+  }
+  function render() {
+    var fk = focusKey(document.activeElement), top = $("list").scrollTop, vs = views();
+    if (wanted) { view = wanted; if (data) wanted = null; } // a project is known only after the sessions are read
+    var v = vs.find(function (x) { return x.id === view; }) || vs[0];
+    view = v.id;
+    var shown = visible(v);
+    if (sel && !shown.some(function (s) { return key(s) === sel; })) sel = null;
+    if (!sel && beside() && shown.length) {
+      var ordered = groups(shown).reduce(function (a, g) { return a.concat(g.rows); }, []);
+      sel = key(ordered.find(function (s) { return s.group !== "open"; }) || ordered[0]);
+    }
+    $("side").innerHTML = sideHtml(vs, view, !!data, true);
+    $("view-m").innerHTML = menuHtml(vs, view, !!data);
+    $("bar-title").textContent = v.name;
+    ["tool", "group", "q"].forEach(function (id) { $(id).disabled = !all().length; });
+    $("list").innerHTML = listHtml(v);
+    $("list").scrollTop = top;
+    var s = sel && find(sel), d = $("detail");
+    d.hidden = !s && !(beside() && all().length);
+    d.inert = d.hidden;
+    // A closing overlay keeps its words until it has left.
+    if (!d.hidden) d.innerHTML = s ? detailHtml(s) : '<div class="dhead"><span>No session selected.</span>' + CLOSE + "</div>";
+    var covered = !!s && innerWidth < 600;
+    document.querySelector(".bar").inert = $("list").inert = covered;
+    if (covered) { d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); } else { d.removeAttribute("role"); d.removeAttribute("aria-modal"); }
+    var f = fk && document.querySelector(fk);
+    // The button leaves once it has worked, so the keyboard moves to the result.
+    if (!f && fk && fk.indexOf("#detail [data-restore") === 0) f = $("result");
+    if (f) f.focus({ preventScroll: true });
+  }
+
+  function load() {
+    return fetch("/api/sessions", { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        data = d; failed = false; keep(d.sessions);
+        $("stamp").textContent = "Updated " + new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+        // Once the server lists it as open, its own status says so.
+        Object.keys(notes).forEach(function (k) { var s = find(k); if (!s || s.group === "open") delete notes[k]; });
+      }, function () { data = null; failed = true; $("stamp").textContent = ""; })
+      .then(render);
+  }
+  function note(k, n) { notes[k] = n; if (n && n.text) { $("say").textContent = n.text; n.fresh = true; } render(); if (n) n.fresh = false; }
+  function restore(k, confirm) {
+    var p = k.split("|");
+    note(k, { busy: true });
+    fetch("/api/sessions/" + encodeURIComponent(p[0]) + "/" + encodeURIComponent(p[1]) + "/restore", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(confirm ? { confirm: true } : {})
+    }).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
+      .then(function (r) {
+        if (r.status === 200) {
+          note(k, { ok: true, text: "Opening in a terminal…" + (r.body.told ? " A note about what was cut off was passed to it." : r.body.told === false ? " The note could not be passed, so tell it what was cut off yourself." : "") });
+          setTimeout(load, 2500);
+          setTimeout(function () { if (notes[k] && notes[k].ok) { delete notes[k]; load(); } }, 32000);
+        } else if (r.status === 409 && r.body.needs_confirm) {
+          pending = k; note(k, null); $("dlg-p").textContent = r.body.error; $("dlg").showModal(); $("cancel").focus();
+        } else { note(k, { text: (r.body.error || "This session could not be restored.") + (r.status === 410 ? ". Put the folder back, then try again." : "") }); setTimeout(load, 1200); }
+      }).catch(function () { note(k, { text: "Open Recovery is not reachable. Start it, then try again." }); });
+  }
+  // Same three steps as Restore: the act, the act under way, the result. Quick answers skip the middle one.
+  function refresh(b) {
+    if (b.hasAttribute("aria-disabled")) return;
+    clearTimeout(told); b.textContent = "Refresh"; b.setAttribute("aria-disabled", "true");
+    var slow = setTimeout(function () { b.textContent = "Refreshing…"; }, 300);
+    load().then(function () {
+      clearTimeout(slow); b.removeAttribute("aria-disabled");
+      $("say").textContent = failed ? "Open Recovery is not reachable" : "List refreshed.";
+      b.textContent = failed ? "Refresh" : "Updated";
+      told = setTimeout(function () { b.textContent = "Refresh"; }, 1600);
+    });
+  }
+  function select(k) { shut = false; sel = k; lastFocus = k; render(); if (!pinned()) $("close").focus(); }
+  function close() {
+    if ($("detail").hidden) return;
+    lastFocus = sel || lastFocus; shut = pinned(); sel = null; render();
+    var b = lastFocus && document.querySelector('[data-select="' + CSS.escape(lastFocus) + '"]');
+    if (b) b.focus();
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button"); if (!t) return;
+    var d = t.dataset;
+    if (d.restore) { if (!t.hasAttribute("aria-disabled")) restore(d.restore, false); }
+    else if (d.select) {
+      // From the keyboard: Enter picks a session, Enter again goes to its Restore.
+      if (!e.detail && pinned() && d.select === sel) { var act = document.querySelector("#detail [data-restore]"); if (act) act.focus(); }
+      else select(d.select);
+    }
+    else if (d.view) go(d.view);
+    else if ("clear" in d) { $("q").value = $("tool").value = ""; go("all"); $("q").focus(); }
+    else if (t.id === "close") close();
+    else if (t.id === "refresh") refresh(t);
+    else if (t.id === "cancel") $("dlg").close();
+    else if (t.id === "confirm") { var k = pending; pending = null; $("dlg").close(); restore(k, true); }
+  });
+  // Runs for Cancel, Escape and Restore anyway; only the first two still have a pending key.
+  $("dlg").addEventListener("close", function () { if (pending) { var k = pending; pending = null; note(k, null); } });
+  $("q").addEventListener("input", render);
+  $("tool").addEventListener("change", render);
+  $("group").addEventListener("change", render);
+  $("view-m").addEventListener("change", function () { if (this.value[0] === "/") location.href = this.value; else go(this.value); });
+  addEventListener("hashchange", function () { wanted = asked(); render(); });
+  addEventListener("pageshow", function (e) { if (e.persisted) render(); });  // back from another page: the menu shows this one again
+  document.addEventListener("keydown", function (e) {
+    if ($("dlg").open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") return close();
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === "/") { e.preventDefault(); $("q").focus(); return; }
+    var step = e.key === "j" || e.key === "ArrowDown" ? 1 : e.key === "k" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step || $("list").inert) return;
+    var rows = Array.from(document.querySelectorAll("[data-select]")), here = document.activeElement.closest("[data-row]");
+    if (e.key.startsWith("Arrow") && !here) return;
+    var at = here ? rows.findIndex(function (r) { return here.contains(r); }) + step : 0;
+    if (!rows[at]) return;
+    e.preventDefault();
+    var k = rows[at].dataset.select;
+    if (beside()) { sel = k; render(); }
+    document.querySelector('[data-select="' + CSS.escape(k) + '"]').focus();
+  });
+  var wasPinned = pinned();
+  addEventListener("resize", function () { if (pinned() !== wasPinned) { wasPinned = pinned(); if (!wasPinned) sel = null; } render(); });
+  wanted = asked();
+  render();
+  load();
+  // Tells the app that this window is still open. It closes itself a few minutes after the last one.
+  setInterval(function () { fetch("/api/ping").catch(function () {}); }, 60000);
+})();
+</script>
+</body>
+</html>

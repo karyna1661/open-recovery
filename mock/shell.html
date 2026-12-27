@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Open Recovery mock</title>
+<style>
+  * { box-sizing: border-box; } body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 300px minmax(0, 1fr); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; background: #e9eaed; color: #16181d; }
+  aside { background: #fff; border-right: 1px solid #d5d7dc; padding: 16px; overflow: auto; } h1 { font-size: 24px; line-height: 1.3; margin: 0; } h2 { font-size: 16px; margin: 24px 0 8px; } p { margin: 4px 0 0; color: #555b66; }
+  select, .seg button { font: inherit; min-height: 40px; border: 1px solid #b9bdc6; border-radius: 8px; background: #fff; color: inherit; padding: 0 12px; } select { width: 100%; }
+  .seg { display: flex; gap: 8px; } .seg button { flex: 1; padding: 0 4px; cursor: pointer; } .seg button[aria-pressed=true] { background: #16181d; border-color: #16181d; color: #fff; } :focus-visible { outline: 2px solid #5e6ad2; outline-offset: 2px; }
+  ol { list-style: none; margin: 0; padding: 0; } li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid #e6e7ea; } li i { width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid #9aa0ab; border-radius: 50%; } li.done i { border-color: #1f8a3b; background: #1f8a3b; } li b { display: block; font-weight: 600; } li span { color: #555b66; }
+  main { padding: 16px; min-width: 0; display: flex; justify-content: center; position: relative; } iframe { border: 1px solid #c3c6cd; border-radius: 12px; background: #010102; height: 100%; width: 100%; } iframe.phone { width: 390px; max-height: 844px; } iframe.tablet { width: 1000px; }
+  #term { position: absolute; right: 32px; bottom: 32px; width: 420px; background: #0c0c0c; color: #ddd; border: 1px solid #444; border-radius: 8px; box-shadow: 0 16px 48px rgb(0 0 0 / .45); font: 13px/1.6 Consolas, monospace; } #term[hidden] { display: none; } #term header { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 4px 12px; background: #222; border-radius: 8px 8px 0 0; } #term button { font: inherit; color: #fff; background: #3a3a3a; border: 0; border-radius: 4px; min-height: 28px; padding: 0 12px; cursor: pointer; } #term pre { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+  body.full { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); } body.full #full { position: static; order: 1; justify-self: start; margin: 8px; } body.full aside { display: none; } body.full main { padding: 0; } body.full iframe:not(.phone, .tablet) { border: 0; border-radius: 0; }
+  #full { position: fixed; left: 16px; bottom: 16px; z-index: 2; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #16181d; color: #fff; font: inherit; cursor: pointer; box-shadow: 0 0 0 1px #5a5c66, 0 4px 16px rgb(0 0 0 / .3); } aside { margin-bottom: 76px; }
+</style></head><body>
+<aside>
+  <h1>Open Recovery mock</h1><p>Click anything on the right. The sessions are made up, and nothing real opens.</p>
+  <h2><label for="scene">What happened</label></h2>
+  <select id="scene"><option value="crash">The PC crashed an hour ago</option><option value="normal">A normal day, no crash</option><option value="gone">The session's folder is gone</option><option value="partial">OpenCode cannot be read</option><option value="offline">Open Recovery has stopped</option><option value="slow">Finding sessions takes 4 seconds</option><option value="many">43 sessions</option><option value="empty">No sessions yet</option></select>
+  <h2>Window</h2><div class="seg" data-set="size"><button data-v="" aria-pressed="true">Desktop</button><button data-v="tablet" aria-pressed="false">Tablet</button><button data-v="phone" aria-pressed="false">Phone</button></div>
+  <h2>Motion</h2><div class="seg" data-set="motion"><button data-v="1" aria-pressed="true">Normal</button><button data-v="0.15" aria-pressed="false">Slow</button><button data-v="off" aria-pressed="false">Off</button></div><p>Slow shows each movement. Off shows what it feels like without the work.</p>
+  <h2>Try these</h2>
+  <ol>
+    <li data-t="press"><i></i><div><b>Press and hold Restore</b><span>It sinks slightly, so you know it heard you.</span></div></li>
+    <li data-t="restore"><i></i><div><b>Restore a session</b><span>The result appears where you clicked. A few seconds later the session moves to Open now.</span></div></li>
+    <li data-t="warn"><i></i><div><b>Restore an OpenCode session, then Cancel</b><span>The warning leaves faster than it arrives. You land back on Restore.</span></div></li>
+    <li data-t="keys"><i></i><div><b>Click a row, then press J and K</b><span>Moving through the list is instant on purpose.</span></div></li>
+    <li data-t="refresh"><i></i><div><b>Press Refresh</b><span>It says Updated, and nothing around it moves.</span></div></li>
+    <li data-t="pane"><i></i><div><b>Close the details, then pick a session</b><span>It works at every size. On Tablet and Phone they slide in and out.</span></div></li>
+    <li data-t="fail"><i></i><div><b>Choose “folder is gone”, then Restore</b><span>It says what happened and what to do next.</span></div></li>
+    <li data-t="offline"><i></i><div><b>Choose “has stopped”</b><span>No false zeros, and the filters switch off.</span></div></li>
+  </ol>
+</aside>
+<button id="full" type="button">Full size</button>
+<main><iframe id="app" title="Open Recovery, version 2"></iframe>
+<div id="term" hidden><header><span>Pretend terminal</span><button type="button" id="end">Close terminal</button></header><pre id="out"></pre></div></main>
+<script>
+const SOURCE = /*SOURCE*/null, FONT = /*FONT*/"", $ = (id) => document.getElementById(id), H = "C:\\Users\\you\\";
+let rate = "1", sessions = [], running = [];
+const done = (t) => document.querySelector(`[data-t=${t}]`).classList.add("done");
+const make = (i, title, group, state, mins, source = "claude", folder = "shop-app") => ({ source, id: source + "-" + i, title, group, state, last_active: Date.now() / 1000 - mins * 60, folder: H + folder });
+function seed(scene) {
+  const hit = [{ ...make(2, "Checkout page redesign", "before_shutdown", "mid_task", 63), ...(scene === "normal" ? {} : { stopped: { at: Date.now() / 1000 - 3660, commands: ["Create the new branch", "Read the checkout tests"] } }) }, make(3, "Fix the failing payment tests", "before_shutdown", "error", 72, "opencode", "payments"), make(4, "Write the launch email", "before_shutdown", "finished", 83, "claude", "marketing")];
+  const old = [make(1, "Shop navigation", "open", "mid_task", 1), make(5, "Tidy the image folder", "earlier", "finished", 284, "opencode", "photos"), make(6, "Login bug on older phones", "earlier", "error", 960, "claude", "mobile")];
+  return scene === "empty" ? [] : scene === "normal" ? [...old, ...hit.map((s) => ({ ...s, group: "earlier" }))] : scene === "many" ? [...hit, ...Array.from({ length: 40 }, (_, i) => make(20 + i, "Session number " + (i + 1), "earlier", ["finished", "mid_task", "error"][i % 3], 300 + i * 90))] : scene === "partial" ? hit.filter((s) => s.source === "claude") : [...hit, ...old];
+}
+const wait = (ms, v) => new Promise((r) => setTimeout(r, ms, v)), json = (code, b) => new Response(JSON.stringify(b), { status: code });
+// Answers like session_recovery.py: same status codes, same words.
+window.mockFetch = async (url, o = {}) => {
+  const scene = $("scene").value; if (scene === "offline") { await wait(200); done("offline"); throw Error("stopped"); }
+  if (o.method !== "POST") { await wait(scene === "slow" ? 4000 : 200); return json(200, { sessions: sessions.map((s) => ({ ...s })), problems: scene === "partial" ? [{ source: "OpenCode", error: "database disk image is malformed" }] : [], boot: Date.now() / 1000 - 3600, unexpected: !["normal", "empty"].includes(scene) }); }
+  await wait(450); const [, source, id] = url.match(/sessions\/(\w+)\/([^/]+)/), s = sessions.find((x) => x.source === source && x.id === id), confirm = JSON.parse(o.body || "{}").confirm;
+  if (scene === "gone") { done("fail"); return json(410, { error: "The folder it ran in is gone: " + s.folder }); }
+  const other = sessions.find((x) => x.group === "open" && x.folder === s.folder);
+  if (!confirm && other) return json(409, { needs_confirm: true, error: `“${other.title}” is open in the same project. Two sessions can overwrite each other's work.` });
+  if (!confirm && source === "opencode") return json(409, { needs_confirm: true, error: "OpenCode cannot tell me whether this session is already open in another window. Opening it again in the same folder could let two sessions overwrite each other's work." });
+  s.was = s.group; s.group = "open"; s.last_active = Date.now() / 1000; running.push(s); done("restore");
+  $("out").textContent = `${s.folder}> ${source} ${source === "claude" ? "--resume" : "--session"} ${s.id}\n\nThe real app would continue\n“${s.title}” here.`; $("term").hidden = false;
+  return json(200, { ok: true, ...(s.stopped ? { told: true } : {}) });
+};
+$("end").onclick = () => { for (const s of running.splice(0)) { s.group = "earlier"; s.state = "finished"; } $("term").hidden = true; };
+function motion(d) { let off = d.getElementById("mock-off"); if (!off) { off = d.createElement("style"); off.id = "mock-off"; d.head.append(off); } off.textContent = rate === "off" ? "*, *::backdrop { transition: none !important; } .btn:active { transform: none !important; }" : ""; }
+function start() {
+  sessions = seed($("scene").value); running = []; $("term").hidden = true; const f = $("app");
+  f.onload = () => {
+    const d = f.contentDocument, w = f.contentWindow; motion(d); let held, moves = 0, warned = false;
+    const slow = (e) => { if (rate !== "1" && rate !== "off") for (const a of d.getAnimations()) a.playbackRate = +rate; };
+    d.addEventListener("transitionrun", slow, true);
+    d.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-restore]")) held = setTimeout(done, 300, "press"); }, true);
+    d.addEventListener("pointerup", () => clearTimeout(held), true);
+    d.addEventListener("keydown", (e) => { if (/^[jk]$/i.test(e.key) && ++moves > 1) done("keys"); });
+    d.addEventListener("click", (e) => { const a = e.target.closest("a"); if (a) { e.preventDefault(); $("out").textContent = `“${a.innerText}” opens another page in the real app.`; $("term").hidden = false; }
+      const hit = e.target.closest?.("button")?.id; if (hit === "close") done("pane"); if (hit === "refresh" && $("scene").value !== "offline") done("refresh"); }, true);
+    d.getElementById("dlg").addEventListener("close", () => { if (!sessions.some((s) => running.includes(s))) done("warn"); });
+  };
+  const stub = "<script>window.fetch = (u, o) => parent.mockFetch(String(u), o);/* The mock has only the sessions page. */addEventListener('click', (e) => { if (e.target.closest && e.target.closest('a')) e.preventDefault(); }, true);addEventListener('change', (e) => { if (String(e.target.value)[0] === '/') { e.stopImmediatePropagation(); e.target.value = 'all'; } }, true);<\/script>";
+  f.srcdoc = SOURCE.replace("<head>", "<head>" + stub).replace("/fonts/inter-latin-var.woff2", "data:font/woff2;base64," + FONT);
+}
+$("scene").onchange = start;
+$("full").onclick = () => { $("full").textContent = document.body.classList.toggle("full") ? "Show the panel" : "Full size"; };
+document.querySelectorAll(".seg").forEach((g) => g.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); if (g.dataset.set === "size") $("app").className = b.dataset.v; else { rate = b.dataset.v; motion($("app").contentDocument); } });
+start();
+</script></body></html>

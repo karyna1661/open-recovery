@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Open Recovery</title>
+<!-- Tokens and cost, Repeated failures, Working patterns: one file, so they cannot drift apart. The sidebar is the same code as in linear-v2.html.
+  /api/usage and /api/failures hold totals only. /api/patterns holds the short messages you keep sending. -->
+<style>
+  @font-face { font-family: "Inter"; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin-var.woff2") format("woff2"); }
+  :root { --sans: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif; }
+  :root {
+    color-scheme: dark;
+    --bg: #010102; --surface: #0f1011; --hover: #151618; --selected: #212227; --line: #23252a; --line-2: #34343a; --line-3: #5a5c66;
+    --ink: #f7f8f8; --ink-2: #d0d6e0; --muted: #8a8f98; --action: #5e6ad2; --focus: #828fff; --bad-text: #ff8f8f;
+    --claude: #8b91ee; --opencode: #717682; --codex: #1baf7a; --cline: #c98500; --on: #8b91ee; --off: #34363d;
+    --r: 6px; --card-r: 8px; --t-s: 11px; --t: 12px; --t-l: 16px; --track: -0.2px; --icon: 14px; --ctl: 28px; --pad: 12px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { container: page / inline-size; background: var(--bg); color: var(--ink); font: 400 var(--t)/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, p, ol, ul { margin: 0; padding: 0; } ol, ul { list-style: none; }
+  button, select, input { font: inherit; color: inherit; } button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app { display: grid; grid-template-columns: 200px minmax(0, 1fr); height: 100%; font-size: var(--t); }
+  .side { padding: 8px; overflow: auto; scrollbar-width: none; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 600; }
+  .brand svg { display: block; width: var(--icon); height: var(--icon); color: var(--action); }
+  .side h2 svg { flex: none; width: var(--icon); height: var(--icon); }
+  .nav { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--ctl); padding: 0 8px; border-radius: var(--r); color: var(--ink-2); text-decoration: none; }
+  .nav[aria-current] { background: var(--selected); color: var(--ink); font-weight: 500; }
+  .nav span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav .n { font-size: var(--t-s); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .side h2 { display: flex; align-items: center; gap: 8px; padding: 12px 8px 4px; font-size: var(--t-s); font-weight: 500; color: var(--muted); }
+  .main { min-width: 0; margin: 8px 8px 8px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-r); display: flex; flex-direction: column; overflow: hidden; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px var(--pad); border-bottom: 1px solid var(--line); flex: none; }
+  .bar .gap { flex: 1; } .page-title { font-size: var(--t); font-weight: 500; white-space: nowrap; } #view-m { display: none; }
+  .field { min-height: var(--ctl); border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); padding: 0 8px; } select.field { padding: 1px 4px 0; }
+  .stamp, .s { font-size: var(--t-s); } .stamp { white-space: nowrap; } .stamp, .muted { color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--ctl); border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); padding: 0 8px; font-weight: 500; white-space: nowrap; transition: transform 160ms var(--ease-out); }
+  .btn:not([aria-disabled]):active { transform: scale(0.97); } .btn[aria-disabled] { cursor: default; color: var(--muted); } .step .btn[aria-disabled] { opacity: 0.5; }
+  #refresh { width: 92px; }
+  #list { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; }
+  .loading { animation: show 0s 300ms both; } @keyframes show { from { visibility: hidden; } }
+  .sec { padding: 16px var(--pad); border-bottom: 1px solid var(--line); }
+  #list h2 { font-size: var(--t-l); font-weight: 600; line-height: 1.3; letter-spacing: var(--track); }
+  .sec h2 + p { margin-top: 4px; }
+  .problem { padding: 8px var(--pad); border-bottom: 1px solid var(--line); color: var(--bad-text); }
+  .step { display: flex; align-items: center; gap: 8px; } #list .step h2 { min-width: 144px; text-align: center; } .step .btn { width: var(--ctl); padding: 0; font-size: var(--t-l); }
+  .strip { display: flex; gap: 4px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+  .strip button { flex: 0 0 48px; display: grid; justify-items: center; padding: 4px 0; border-radius: var(--r); color: var(--muted); font-size: var(--t-s); } .strip svg { display: block; }
+  .strip button[aria-pressed="true"] { background: var(--selected); color: var(--ink); font-weight: 500; } .strip button:focus-visible { outline-offset: -2px; }
+  .wide { overflow-x: auto; scrollbar-width: none; }
+  table { width: 100%; border-collapse: collapse; } th { font-weight: 400; font-size: var(--t-s); color: var(--muted); text-align: left; }
+  th, td { padding: 8px var(--pad); border-bottom: 1px solid var(--line); white-space: nowrap; } td.long { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tool { display: inline-flex; align-items: center; gap: 8px; } .tool i { width: 10px; height: 10px; border-radius: 2px; }
+  .notes { padding: 8px var(--pad) 12px; border-bottom: 1px solid var(--line); } .notes p { max-width: 100ch; }
+  .days { max-width: 640px; } .days svg { display: block; width: 100%; margin-top: 8px; } .days ol { display: flex; justify-content: space-between; margin-top: 4px; }
+  .share { display: grid; grid-template-columns: 212px minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+  .sq { padding: 16px var(--pad); border-right: 1px solid var(--line); } .sq p { margin-top: 8px; }
+  .squares { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; } .squares i { aspect-ratio: 1; border-radius: 3px; background: var(--off); } .squares .on { background: var(--on); }
+  .row { display: grid; grid-template-columns: 12px minmax(0, 1fr) 64px 40px; gap: 12px; align-items: center; width: 100%; min-height: 40px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); } .row:last-child { border-bottom: 0; }
+  .row.head { min-height: 28px; font-size: var(--t-s); color: var(--muted); } .row b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row i { width: 10px; height: 10px; border-radius: 2px; background: var(--off); } .row[aria-pressed="true"] { background: var(--selected); } .row[aria-pressed="true"] i { background: var(--on); } .row:focus-visible { outline-offset: -2px; }
+  .kinds { border-bottom: 1px solid var(--line); } .kinds .row { grid-template-columns: 168px minmax(0, 1fr) 64px; min-height: 32px; } .kinds .head { min-height: 28px; }
+  .meter { display: block; height: 8px; max-width: 480px; } #list .meter i { display: block; height: 100%; min-width: 2px; border-radius: 2px; background: var(--opencode); } #list :is([aria-pressed="true"] .meter, .meter.now) i { background: var(--on); }
+  .rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 640px; margin: 12px 0 8px; padding: 8px 8px 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--hover); } .rule .btn { width: 84px; flex: none; }
+  .days { margin-top: 0; } .key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; } .key i { width: 10px; height: 10px; border-radius: 2px; } #list .months { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); text-align: center; }
+  .said { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 104px; gap: 4px 16px; align-items: center; min-height: 48px; padding: 8px var(--pad); border-bottom: 1px solid var(--line); } .said b { font-weight: 500; overflow-wrap: anywhere; } .said .btn { width: 100%; }
+  .ba { display: grid; grid-template-columns: minmax(0, 1fr) 176px; gap: 12px; align-items: center; } .bad { color: var(--bad-text); }
+  .said:has(form) .act { grid-column: 1 / -1; } .when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; } #list .when .btn { width: auto; } .when p { width: 100%; }
+  summary { display: flex; align-items: center; min-height: var(--ctl); padding: 0 var(--pad); margin: 4px 0; color: var(--muted); cursor: pointer; } summary::before { content: "▸"; width: 14px; } details[open] summary::before { content: "▾"; }
+  #tip { position: fixed; z-index: 9; pointer-events: none; padding: 4px 8px; border-radius: var(--r); background: var(--selected); border: 1px solid var(--line-2); font-size: var(--t-s); } #tip b { display: block; } #tip[hidden] { display: none; }
+  .nav:active, button.row:active, .strip button:active { background: var(--selected); }
+  @media (hover: hover) and (pointer: fine) {
+    .field:hover { border-color: var(--line-3); }
+    .nav:not([aria-current], :active):hover, .strip button:not([aria-pressed="true"], :active):hover, button.row:not([aria-pressed="true"], :active):hover { background: var(--hover); }
+    .btn:not([aria-disabled]):hover { background: var(--selected); } summary:hover { color: var(--ink); }
+  }
+  @container page (max-width: 599px) {
+    .app { --t-s: 15px; --t: 16px; --t-l: 24px; --track: -0.4px; --icon: 20px; --ctl: 44px; --pad: 16px; --r: 8px; grid-template-columns: minmax(0, 1fr); }
+    .side, .stamp { display: none; } .main { margin: 0; border: 0; border-radius: 0; } .page-title { position: absolute; clip-path: inset(50%); } #view-m { display: block; flex: 1; min-width: 0; padding: 0 8px; } .bar .gap { display: none; }
+    .kinds .row { grid-template-columns: minmax(0, 1fr) 64px; row-gap: 0; min-height: 48px; padding: 8px var(--pad); } .kinds .row b { white-space: normal; } .kinds .meter { grid-column: 1 / -1; grid-row: 2; width: 100%; } .kinds .head > :nth-child(2) { display: none; }
+    .rule { flex-direction: column; align-items: stretch; padding: 12px; } .rule .btn { width: 100%; } .said { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px var(--pad); } .ba { grid-template-columns: minmax(0, 1fr) 176px; } .months li:nth-child(even) { visibility: hidden; }
+    #refresh { width: 112px; padding: 0; } .step { justify-content: space-between; } .strip button { flex-basis: 52px; }
+    .share { grid-template-columns: minmax(0, 1fr); } .sq { border-right: 0; border-bottom: 1px solid var(--line); } .squares { grid-template-columns: repeat(20, minmax(0, 1fr)); }
+    .row { grid-template-columns: 12px minmax(0, 1fr) 72px 48px; min-height: 48px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:not([aria-disabled]):active { transform: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" id="side" aria-label="Views"></nav>
+  <main class="main">
+    <div class="bar"><h1 class="page-title" id="bar-title"></h1><select class="field" id="view-m" aria-label="View"></select><span class="gap"></span><span class="stamp" id="stamp"></span><button class="btn" type="button" id="refresh">Refresh</button></div>
+    <div id="list"></div>
+  </main>
+</div>
+<div class="sr" role="status" id="say"></div>
+<div id="tip" hidden></div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  /* shell:start. The same text in every page, and tests/test_app.py compares them: one sidebar, one menu on a phone. */
+  var PAGES = [["/usage", "Tokens and cost"], ["/failures", "Repeated failures"], ["/patterns", "Working patterns"]];
+  var LOGO = '<svg class="logo" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8A5.5 5.5 0 1 1 8 2.5c1.9 0 3.5.9 4.5 2.3M13 2v3h-3"/></svg>';
+  // One line drawing for each group, so the groups can be told apart at a glance.
+  function groupHtml(name, d) { return '<h2><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>' + name + "</h2>"; }
+  var INSIGHTS = "M3 13V9M8 13V3M13 13V6.5", PROJECTS = "M2 12.5v-9h4.2l1.6 2H14v7z";
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function status(s) { return s.group === "open" ? "open" : ["mid_task", "error", "finished"].indexOf(s.state) < 0 ? "error" : s.state; }
+  function project(s) { return s.folder.split(/[\\/]/).filter(Boolean).pop() || s.folder; }
+  function viewsOf(list) {
+    var v = [["all", "All sessions", function () { return true; }],
+      ["restart", "Active before the restart", function (s) { return s.group === "before_shutdown"; }],
+      ["mid_task", "Interrupted", function (s) { return status(s) === "mid_task"; }],
+      ["error", "Ended in error", function (s) { return status(s) === "error"; }],
+      ["open", "Open now", function (s) { return s.group === "open"; }]];
+    var seen = {}, order = [];
+    list.forEach(function (s) { if (!seen[s.folder]) { seen[s.folder] = 0; order.push(s.folder); } seen[s.folder]++; });
+    order.sort(function (a, b) { return seen[b] - seen[a]; });
+    order.slice(0, 8).forEach(function (f) { v.push(["p:" + f, project({ folder: f }), function (s) { return s.folder === f; }, true]); });
+    return v.map(function (x) { return { id: x[0], name: x[1], test: x[2], project: x[3], n: list.filter(x[2]).length }; });
+  }
+  // here: the view or the page you are on. home: this is the sessions page, so a view opens without leaving it.
+  function sideHtml(vs, here, counted, home) {
+    var view = function (x) {
+      var on = x.id === here ? ' aria-current="true"' : "", words = "<span>" + esc(x.name) + "</span>" + (counted ? '<span class="n">' + x.n + "</span>" : "");
+      return home ? '<button type="button" class="nav" data-view="' + esc(x.id) + '"' + on + ">" + words + "</button>" : '<a class="nav" href="/#view=' + encodeURIComponent(x.id) + '">' + words + "</a>";
+    };
+    var page = function (x) { return '<a class="nav" href="' + x[0] + '"' + (x[0] === here ? ' aria-current="page"' : "") + "><span>" + x[1] + "</span></a>"; };
+    var projects = vs.filter(function (x) { return x.project; });
+    return '<div class="brand">' + LOGO + "Open Recovery</div>" + vs.filter(function (x) { return !x.project; }).map(view).join("") +
+      (projects.length ? groupHtml("Projects", PROJECTS) + projects.map(view).join("") : "") + groupHtml("Insights", INSIGHTS) + PAGES.map(page).join("");
+  }
+  function menuHtml(vs, here, counted) {
+    var option = function (id, name) { return '<option value="' + esc(id) + '"' + (id === here ? " selected" : "") + ">" + esc(name) + "</option>"; };
+    var view = function (x) { return option(x.id, x.name + (counted ? " (" + x.n + ")" : "")); }, page = function (x) { return option(x[0], x[1]); };
+    var projects = vs.filter(function (x) { return x.project; });
+    return vs.filter(function (x) { return !x.project; }).map(view).join("") + (projects.length ? '<optgroup label="Projects">' + projects.map(view).join("") + "</optgroup>" : "") +
+      '<optgroup label="Insights">' + PAGES.map(page).join("") + "</optgroup>";
+  }
+  function keep(list) { try { sessionStorage.setItem("side", JSON.stringify(list.map(function (s) { return { folder: s.folder, group: s.group, state: s.state }; }))); } catch (e) { /* the next page counts for itself */ } }
+  /* shell:end */
+  var NAMES = { claude: "Claude Code", opencode: "OpenCode", codex: "Codex", cline: "Cline" }, ORDER = ["claude", "opencode", "codex", "cline"]; // bars stack from the last to the first
+  var MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var data = null, failed = false, at = null, pick = 0, open = false, told;
+
+  function big(n) { return n >= 999.5e6 ? (n / 1e9).toFixed(2) + "B" : n >= 999.5e3 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n); }
+  function full(n) { return n.toLocaleString("en-GB"); }
+  function usd(n) { return n === null ? "Not saved" : n > 0 && n < 0.005 ? "under $0.01" : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function sum(list) { return list.reduce(function (a, b) { return a + b; }, 0); }
+  function tip(title, line) { return ' data-tip="' + esc(title) + '" data-tip2="' + esc(line) + '"'; }
+  function total(x) { return x ? x["in"] + x.read + x.out : 0; }
+  function used(u) { return ORDER.filter(function (k) { return u.t[k]; }); }
+  function whole(u) { return sum(ORDER.map(function (k) { return total(u.t[k]); })); }
+  function name(m) { var d = m.split("-"); return MONTH[d[1] - 1] + " " + d[0]; }
+  function message(h, p) { return '<div class="sec"><h2>' + h + '</h2><p class="muted">' + p + "</p></div>"; }
+  // One bar made of a part per tool, with a gap of 2 between parts.
+  function stack(parts, max, height, x, width) {
+    var y = height + 1, out = "";
+    ORDER.slice().reverse().forEach(function (k) {
+      if (!parts[k]) return;
+      var h = Math.max(2, parts[k] / max * height);
+      out += '<rect x="' + x.toFixed(1) + '" y="' + (y - h).toFixed(1) + '" width="' + width.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="var(--' + k + ')"/>'; y -= h + 2;
+    });
+    return out;
+  }
+  // Whole squares that always add up to 100: the largest remainders get what is left.
+  function squares(values) {
+    var all = sum(values), out = values.map(function (v) { return Math.floor(v / all * 100); }), left = 100 - sum(out);
+    values.map(function (v, i) { return [v / all * 100 % 1, i]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, left).forEach(function (x) { out[x[1]]++; });
+    return out;
+  }
+  function strip() {
+    var max = Math.max.apply(null, data.months.map(whole));
+    return '<div class="sec"><div class="step"><button class="btn" type="button" data-go="-1" aria-label="Previous month"' + (at ? "" : ' aria-disabled="true"') + '>‹</button><h2>' + name(data.months[at].m) + '</h2><button class="btn" type="button" data-go="1" aria-label="Next month"' + (at < data.months.length - 1 ? "" : ' aria-disabled="true"') + '>›</button></div><div class="strip">' +
+      data.months.map(function (u, i) {
+        var parts = {}, n = whole(u); used(u).forEach(function (k) { parts[k] = total(u.t[k]); });
+        return '<button type="button" data-month="' + i + '" aria-pressed="' + (i === at) + '" aria-label="' + name(u.m) + ", " + (n ? big(n) + " tokens" : "nothing saved") + '"' + tip(n ? big(n) + " tokens" : "Nothing saved", name(u.m)) + '><svg viewBox="0 0 24 56" width="24" height="56" aria-hidden="true">' + stack(parts, max, 46, 4, 16).replace(/ y="/g, ' transform="translate(0 6)" y="') + "</svg><span>" + name(u.m).slice(0, 3) + "</span></button>";
+      }).join("") + "</div></div>";
+  }
+  function toolTable(u, T) {
+    var long = name(u.m), tools = used(u), read = sum(tools.map(function (k) { return u.t[k].read; }));
+    return '<div class="sec"><h2>' + big(T) + ' tokens</h2><p class="muted">' + Math.round(read / T * 100) + '% was earlier conversation, read again with each reply.</p></div>' +
+      '<div class="wide"><table><tr><th>Tool</th><th class="num">Cost</th><th class="num">Total</th><th class="num">New input</th><th class="num">Read again</th><th class="num">Written</th></tr>' + tools.map(function (k) {
+        var x = u.t[k];
+        return '<tr><td><span class="tool"><i style="background:var(--' + k + ')"></i>' + NAMES[k] + '</span></td><td class="num">' + (x.cost === null ? '<span class="muted">Not saved</span>' : "<b>" + usd(x.cost) + "</b>") + "</td>" +
+          [total(x), x["in"], x.read, x.out].map(function (n) { return '<td class="num"' + tip(full(n) + " tokens", NAMES[k] + ", " + long) + ">" + big(n) + "</td>"; }).join("") + "</tr>";
+      }).join("") + "</table></div>" + '<div class="notes muted s">' + notes(u) + "</div>";
+  }
+  function notes(u) {
+    var t = u.t, out = [], first = data.months.find(function (m) { return m.t.claude; });
+    if (t.claude) out.push("Claude Code: what these tokens cost at Anthropic’s API prices of " + esc(data.prices_from) + ". It is not your bill if you pay for a plan." +
+      (first === u && !/-01$/.test(t.claude.first) ? " Saved data starts on " + +t.claude.first.slice(8) + " " + MONTH[t.claude.first.slice(5, 7) - 1] + "." : ""));
+    else out.push("Claude Code: nothing saved on this PC for this month.");
+    if (t.opencode) out.push("OpenCode: the cost OpenCode saved. $0.00 means it recorded no charge, such as a free model or a plan.");
+    if (t.codex) out.push("Codex: it saves tokens but no cost.");
+    if (t.cline) out.push("Cline: the cost Cline saved.");
+    used(u).forEach(function (k) { if (t[k].unpriced && k !== "codex") out.push(NAMES[k] + ": " + big(t[k].unpriced) + " tokens have no " + (k === "claude" ? "known price" : "saved cost") + ", so they are not in the cost."); });
+    return "<p>" + out.join("</p><p>") + "</p>";
+  }
+  function days(u) {
+    var d = u.m.split("-"), n = new Date(+d[0], +d[1], 0).getDate(), list = [], tools = used(u), month = MONTH[d[1] - 1];
+    for (var i = 1; i <= n; i++) { var p = {}; tools.forEach(function (k) { p[k] = u.t[k].days[i] || 0; }); list.push(p); }
+    var all = function (p) { return sum(tools.map(function (k) { return p[k]; })); }, max = Math.max.apply(null, list.map(all)), w = 620 / n;
+    return '<div class="sec"><div class="days"><p class="s muted">Tokens a day. The highest is ' + big(max) + '.</p><svg viewBox="0 0 620 106" role="img" aria-label="Tokens a day in ' + name(u.m) + '"><line x1="0" x2="620" y1="104.5" y2="104.5" stroke="var(--line-2)"/><g transform="translate(0 6)">' + list.map(function (p, i) {
+      return "<g" + tip(big(all(p)) + " tokens", (i + 1) + " " + month + ": " + (tools.filter(function (k) { return p[k]; }).map(function (k) { return NAMES[k] + " " + big(p[k]); }).join(", ") || "nothing saved")) + '><rect x="' + i * w + '" y="-6" width="' + w + '" height="104" fill="transparent"/>' + stack(p, max, 96, i * w + 3, w - 6) + "</g>";
+    }).join("") + '</g></svg><ol class="muted s"><li>1 ' + month.slice(0, 3) + "</li><li>" + n + " " + month.slice(0, 3) + "</li></ol></div></div>";
+  }
+  function share(u, T) {
+    var map = {}; used(u).forEach(function (k) { Object.keys(u.t[k].proj).forEach(function (f) { map[f] = (map[f] || 0) + u.t[k].proj[f]; }); });
+    var list = Object.keys(map).map(function (f) { return [f, map[f]]; }).sort(function (a, b) { return b[1] - a[1]; });
+    if (list.length > 6) list = list.slice(0, 5).concat([["Other folders", sum(list.slice(5).map(function (x) { return x[1]; }))]]);
+    pick = Math.min(pick, list.length - 1);
+    var n = squares(list.map(function (x) { return x[1]; })), before = sum(n.slice(0, pick)), q = "";
+    for (var i = 0; i < 100; i++) q += i >= before && i < before + n[pick] ? '<i class="on"></i>' : "<i></i>";
+    return '<div class="share"><div class="sq"><div class="squares" role="img" aria-label="' + esc(list[pick][0]) + ", " + n[pick] + ' of 100 squares">' + q + '</div><p class="muted s">Each square is 1% of the month</p></div><div><div class="row head"><span></span><span>Folder</span><span class="num">Tokens</span><span class="num">Share</span></div>' + list.map(function (x, i) {
+      return '<button type="button" class="row" data-pick="' + i + '" aria-pressed="' + (i === pick) + '" title="' + esc(x[0]) + '"><i></i><b>' + esc(x[0]) + '</b><span class="num">' + big(x[1]) + '</span><span class="num">' + (n[i] || "&lt;1") + "%</span></button>";
+    }).join("") + "</div></div>";
+  }
+  function models(u) {
+    return "<details" + (open ? " open" : "") + '><summary>Show every model</summary><div class="wide"><table><tr><th>Model</th><th>Tool</th><th class="num">Tokens</th><th class="num">Cost</th></tr>' + used(u).map(function (k) {
+      var m = u.t[k].models;
+      return Object.keys(m).sort(function (a, b) { return m[b][0] - m[a][0]; }).map(function (n) { return '<tr><td class="long">' + esc(n) + "</td><td>" + NAMES[k] + '</td><td class="num">' + full(m[n][0]) + '</td><td class="num">' + (m[n][1] === null && k === "claude" ? "No price" : usd(m[n][1])) + "</td></tr>"; }).join("");
+    }).join("") + "</table></div></details>";
+  }
+  function usageHtml() {
+    if (!data.months.length) return data.problems.length ? "" : message("No token counts found", "Open Recovery looks in Claude Code, OpenCode, Codex and Cline on this PC.");
+    var u = data.months[at], T = whole(u);
+    return strip() + (T ? toolTable(u, T) + days(u) + share(u, T) + models(u) : message("Nothing saved", "No tool has token counts for " + name(u.m) + " on this PC.")) +
+      '<p class="notes muted s">Cursor and Antigravity are not counted, because they do not save usable token counts.</p>';
+  }
+
+  // Repeated failures: what to fix first, then whether it is getting better.
+  var HELP = {
+    "Text to replace not found": ["The agent tried to change text that was not in the file as it remembered it.", "Read the file again right before you edit it, and copy the text exactly."],
+    "Command failed": ["A command ended with an error. Often that is normal, such as a test that fails because it found something.", "When a command fails, read the error before you try again. Never repeat a command unchanged."],
+    "File or folder not found": ["The agent opened a path that does not exist, usually a guess.", "List the folder before you open a file whose path you have not seen."],
+    "Web page did not load": ["A page could not be read.", "If a page does not load, try once more. Then use another source and say so."],
+    "Permission refused": ["You or the tool said no.", "If permission is refused, stop and ask. Do not look for another way."],
+    "Ran out of time": ["A command took longer than the tool allows.", "Run commands that can take over a minute in the background."],
+    "Wrong tool input": ["The agent called a tool with missing or wrong fields.", "Check which fields a tool needs before you call it."],
+    "File not read first": ["The agent tried to change a file it had not opened.", "Read a file before you edit it."],
+    "File changed before the edit": ["Something else changed the file between reading and editing.", "Read the file again right before you edit it."],
+    "Command not found": ["The program is not installed, or has another name here.", "Check that a program is installed before you use it."],
+    "Too much output": ["The file or result was too large to read at once.", "Read large files in parts, or search them first."],
+    "Interrupted": ["The work was stopped, by you or by a restart. There is no rule that fixes this."],
+    "Context tool failed": ["The tool that shortens a long conversation failed. There is no rule that fixes this."],
+    "Other tool failed": ["Many tools, each with its own reason. There is no single rule that fixes this."]
+  };
+  function failuresHtml() {
+    if (!data.calls.length) return data.problems.length ? "" : message("No actions found", "Open Recovery looks in Claude Code and OpenCode on this PC.");
+    var calls = sum(data.calls), kinds = data.kinds, all = sum(kinds.map(function (k) { return k.all; })), span = name(data.months[0]) + " to " + name(data.months[data.months.length - 1]);
+    if (!all) return message("Nothing failed", "No failure is saved in " + full(calls) + " actions.");
+    pick = Math.min(pick, kinds.length - 1);
+    var k = kinds[pick], help = HELP[k.name] || ["", ""], top = k.tools[0];
+    return '<div class="sec"><h2>' + full(all) + ' failures</h2><p class="muted">In ' + full(calls) + " actions by Claude Code and OpenCode, " + span + ".</p></div>" +
+      '<div class="kinds"><div class="row head"><span>Kind</span><span></span><span class="num">Failures</span></div>' + kinds.map(function (x, i) {
+        return '<button type="button" class="row" data-pick="' + i + '" aria-pressed="' + (i === pick) + '"><b>' + esc(x.name) + '</b><span class="meter"><i style="width:' + Math.max(1, x.all / kinds[0].all * 100).toFixed(1) + '%"></i></span><span class="num">' + full(x.all) + "</span></button>";
+      }).join("") + "</div>" +
+      '<div class="sec"><h2>' + esc(k.name) + '</h2><p class="muted">' + help[0] + " Most came from " + esc(top[0]) + ": " + full(top[1]) + " of " + full(k.all) + ".</p>" +
+      (help[1] ? '<div class="rule"><p>' + help[1] + '</p><button class="btn" type="button" data-copy="' + esc(help[1]) + '">Copy rule</button></div><p class="muted s">Paste it into CLAUDE.md or AGENTS.md, so every session reads it.</p>' : "") + "</div>" + rate(k, calls);
+  }
+  // Failures in every 1,000 actions, so a busy month does not look worse than it was.
+  function rate(k) {
+    var n = data.months.length, per = function (list) { return list.map(function (x, i) { return data.calls[i] ? x / data.calls[i] * 1000 : null; }); };
+    var total = per(data.months.map(function (m, i) { return sum(data.kinds.map(function (x) { return x.n[i]; })); })), one = per(k.n), max = Math.max.apply(null, total), w = 620 / n;
+    var show = function (x) { return x >= 10 ? Math.round(x) : x.toFixed(1); }, line = function (v, colour) {
+      var d = "", on = false, dots = "";
+      v.forEach(function (x, i) {
+        if (x === null) { on = false; return; }
+        var at = ((i + 0.5) * w).toFixed(1) + " " + (108 - x / max * 100).toFixed(1);
+        d += (on ? "L" : "M") + at; on = true; dots += '<circle cx="' + at.split(" ")[0] + '" cy="' + at.split(" ")[1] + '" r="4" fill="' + colour + '" stroke="var(--surface)" stroke-width="2"/>';
+      });
+      return '<path d="' + d + '" fill="none" stroke="' + colour + '" stroke-width="2"/>' + dots;
+    };
+    return '<div class="sec"><h2>Is it getting better?</h2><p class="muted">Failures in every 1,000 actions. The highest is ' + show(max) + ", in " + name(data.months[total.indexOf(max)]) + '.</p><div class="days"><p class="key s muted"><span class="tool"><i style="background:var(--opencode)"></i>All failures</span><span class="tool"><i style="background:var(--on)"></i>' + esc(k.name) + '</span></p><svg viewBox="0 0 620 114" role="img" aria-label="' + esc(data.months.map(function (m, i) { return name(m) + ": " + (total[i] === null ? "no actions" : show(total[i]) + ", " + k.name + " " + show(one[i])); }).join(". ")) + '"><line x1="0" x2="620" y1="108.5" y2="108.5" stroke="var(--line-2)"/>' +
+      line(total, "var(--opencode)") + line(one, "var(--on)") + data.months.map(function (m, i) {
+        return '<rect x="' + i * w + '" y="0" width="' + w + '" height="114" fill="transparent"' + (total[i] === null ? tip("No actions", name(m)) : tip(show(total[i]) + " in every 1,000 actions", name(m) + ". " + k.name + ": " + show(one[i]))) + "/>";
+      }).join("") + '</svg><ol class="muted s months">' + data.months.map(function (m) { return "<li>" + name(m).slice(0, 3) + "</li>"; }).join("") + "</ol></div></div>";
+  }
+
+  // Working patterns: what you keep sending, and whether a rule stopped it.
+  function date(d) { var p = d.split("-"); return +p[2] + " " + MONTH[p[1] - 1] + (p[0] === String(new Date().getFullYear()) ? "" : " " + p[0]); }
+  function today() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function patternsHtml() {
+    if (!data.items.length) return data.problems.length ? "" : message("Nothing repeated yet", "A message shows here once you have sent the same words in 3 sessions.");
+    var max = Math.max.apply(null, data.items.map(function (x) { return Math.max(x.week || 0, x.before || 0, x.after || 0); })) || 1;
+    var bar = function (n, now, words) { return '<div class="ba"><span class="meter' + (now ? " now" : "") + '"><i style="width:' + Math.max(1, n / max * 100).toFixed(1) + '%"></i></span><span class="s">' + words + "</span></div>"; };
+    var r = function (n) { return n >= 0.05 ? n.toFixed(1) : n ? "under 0.1" : "0"; };
+    return '<div class="sec"><h2>What you keep sending</h2><p class="muted">Messages with the same words in 3 or more sessions, out of ' + full(data.messages) + " you sent. Make one a rule, add the date, and see if you still have to say it.</p></div>" +
+      '<ul class="saids">' + data.items.map(function (x) {
+        var how = !x.rule ? bar(x.week, 0, r(x.week) + " a week, no rule yet")
+          : (x.before === null ? '<p class="s muted">First sent after the rule.</p>' : bar(x.before, 0, r(x.before) + " a week before")) + (x.after === null ? '<p class="s muted">Too early to tell. Sent ' + x.since + (x.since === 1 ? " time" : " times") + " since.</p>" : bar(x.after, 1, r(x.after) + " a week since " + date(x.rule)));
+        var act = editing === x.id ? '<form class="when" data-form="' + x.id + '"><label class="s" for="when">Rule made on</label><input class="field" id="when" type="date" min="2020-01-01" max="' + today() + '" value="' + esc(chosen) + '" required /><button class="btn" type="submit">Save</button><button class="btn" type="button" data-cancel="' + x.id + '">Cancel</button>' + (trouble ? '<p class="bad">' + esc(trouble) + "</p>" : "") + "</form>"
+          : x.rule ? '<button class="btn" type="button" data-remove="' + x.id + '">Remove date</button>' : '<button class="btn" type="button" data-rule="' + x.id + '">Add rule date</button>';
+        return '<li class="said"><div><b>' + esc(x.text) + '</b><p class="muted s">' + full(x.n) + " times in " + full(x.sessions) + " sessions, last on " + date(x.last) + '</p></div><div class="how">' + how + '</div><div class="act">' + act + (trouble && editing !== x.id && troubled === x.id ? '<p class="bad">' + esc(trouble) + "</p>" : "") + "</div></li>";
+      }).join("") + "</ul>" + '<p class="notes muted s">' + (data.more ? full(data.more) + " rarer ones are not shown. " : "") + "It counts the same words, not the same meaning. A quiet week also lowers the number. The words stay on this PC.</p>";
+  }
+
+  var PAGE = { "/usage": { title: "Tokens and cost", html: usageHtml, wait: "Counting tokens…" }, "/failures": { title: "Repeated failures", html: failuresHtml, wait: "Counting failures…" }, "/patterns": { title: "Working patterns", html: patternsHtml, wait: "Counting your messages…" } };
+  var HERE = PAGE[location.pathname] ? location.pathname : "/usage"; PAGE = PAGE[HERE];
+  var editing = null, chosen = "", trouble = "", troubled = null, sessions = null, drawn;
+
+  function html() {
+    if (failed) return message("Open Recovery is not reachable", "Double-click Open Recovery, then press Refresh.");
+    if (!data) return '<div class="loading">' + message(PAGE.wait, "The first count reads every saved session, so it can take a minute. After that it is quick.") + "</div>";
+    return data.problems.map(function (p) {
+      if (p.tool === "rules") return '<p class="problem">Your rule dates could not be read, so none are shown.</p>';
+      var what = [p.unread ? (p.files === 1 ? "its records" : p.unread + " of " + p.files + " files") : "", p.skipped ? p.skipped + " damaged record" + (p.skipped > 1 ? "s" : "") : ""].filter(Boolean).join(" and ");
+      return '<p class="problem">' + NAMES[p.tool] + ": " + what + " could not be read, so these totals " + (p.unread ? "are too low. Press Refresh to try again." : "may be slightly low.") + "</p>";
+    }).join("") + PAGE.html();
+  }
+  function shell() {
+    var vs = viewsOf(sessions || []);
+    var html = sideHtml(vs, HERE, !!sessions), on = document.activeElement, href = $("#side").contains(on) && on.getAttribute("href");
+    if (html === drawn) return;
+    drawn = html; $("#side").innerHTML = html; $("#view-m").innerHTML = menuHtml(vs, HERE, !!sessions);
+    var f = href && $('#side a[href="' + CSS.escape(href) + '"]'); if (f) f.focus({ preventScroll: true });
+  }
+  // The counts of the last page, so the sidebar does not change while it is read again.
+  function remembered() { try { return JSON.parse(sessionStorage.getItem("side")); } catch (e) { return null; } }
+  function side() {
+    return fetch("/api/sessions").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) { if (!Array.isArray(d.sessions)) return; sessions = d.sessions; keep(sessions); shell(); }, function () {});
+  }
+  function setRule(id, day) {
+    fetch("/api/patterns/" + id + "/rule", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: day }) })
+      .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error); }); })
+      .then(function () { editing = null; trouble = ""; return load(); }).then(function () { $("#say").textContent = day ? "Rule date saved." : "Rule date removed."; draw(day ? '[data-remove="' + id + '"]' : '[data-rule="' + id + '"]'); })
+      .catch(function (e) { trouble = e instanceof TypeError ? "Open Recovery is not reachable." : e.message; troubled = id; $("#say").textContent = trouble; draw(day ? "#when" : '[data-remove="' + id + '"]'); });
+  }
+  function copy(b) {
+    navigator.clipboard.writeText(b.dataset.copy).then(function () { b.textContent = "Copied"; $("#say").textContent = "Rule copied."; }, function () { b.textContent = "Not copied"; $("#say").textContent = "The rule could not be copied."; }).then(function () { setTimeout(function () { b.textContent = "Copy rule"; }, 1600); });
+  }
+  function draw(focus) {
+    var was = $("#list").scrollTop;
+    $("#list").innerHTML = html(); $("#list").scrollTop = was; $("#tip").hidden = true;
+    var on = $('.strip [aria-pressed="true"]');
+    if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - on.parentNode.clientWidth + on.offsetWidth + 56;
+    var f = focus && $(focus); if (f) f.focus({ preventScroll: true });
+  }
+  function load() {
+    var month = HERE === "/usage" && data && data.months[at] && data.months[at].m;
+    return fetch("/api" + HERE).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
+      data = d; failed = false;
+      if (HERE === "/usage") { var i = d.months.findIndex(function (m) { return m.m === month; }); at = i < 0 ? Math.max(0, d.months.length - 1) : i; }
+      $("#stamp").textContent = "Updated " + new Date(d.read_at * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    }, function () { data = null; failed = true; $("#stamp").textContent = ""; }).then(function () { draw(); });
+  }
+  function refresh(b) {
+    if (b.hasAttribute("aria-disabled")) return;
+    clearTimeout(told); b.textContent = "Refresh"; b.setAttribute("aria-disabled", "true");
+    var slow = setTimeout(function () { b.textContent = "Refreshing…"; }, 300);
+    side();
+    return load().then(function () {
+      clearTimeout(slow); b.removeAttribute("aria-disabled"); b.textContent = failed ? "Refresh" : "Updated"; $("#say").textContent = failed ? "Open Recovery is not reachable" : "Totals refreshed.";
+      told = setTimeout(function () { b.textContent = "Refresh"; }, 1600);
+    });
+  }
+  function month(i, focus) { if (i < 0 || i >= data.months.length) return; at = i; pick = 0; draw(focus); $("#say").textContent = name(data.months[i].m); }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.id === "refresh") refresh(b);
+    else if (b.dataset.go) month(at + +b.dataset.go, '[data-go="' + b.dataset.go + '"]');
+    else if (b.dataset.month) month(+b.dataset.month, '[data-month="' + b.dataset.month + '"]');
+    else if (b.dataset.pick) { pick = +b.dataset.pick; draw('[data-pick="' + pick + '"]'); }
+    else if (b.dataset.copy) copy(b);
+    else if (b.dataset.rule) { editing = b.dataset.rule; chosen = today(); trouble = ""; draw("#when"); }
+    else if (b.dataset.cancel) { editing = null; trouble = ""; draw('[data-rule="' + b.dataset.cancel + '"]'); }
+    else if (b.dataset.remove) setRule(b.dataset.remove, null);
+  });
+  document.addEventListener("input", function (e) { if (e.target.id === "when") chosen = e.target.value; });  // a redraw must not lose it
+  document.addEventListener("submit", function (e) { e.preventDefault(); setRule(e.target.dataset.form, $("#when").value); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && editing) { var id = editing; editing = null; trouble = ""; draw('[data-rule="' + id + '"]'); } });
+  $("#view-m").addEventListener("change", function () { location.href = this.value[0] === "/" ? this.value : "/#view=" + encodeURIComponent(this.value); });
+  addEventListener("pageshow", function (e) { if (e.persisted) { drawn = ""; shell(); } });
+  document.addEventListener("toggle", function (e) { if (e.target.tagName === "DETAILS") open = e.target.open; }, true);
+  document.addEventListener("pointermove", function (e) {
+    var g = e.pointerType !== "touch" && e.target.closest && e.target.closest("[data-tip]"), t = $("#tip"); t.hidden = !g; if (!g) return;
+    t.innerHTML = "<b>" + esc(g.dataset.tip) + "</b>" + esc(g.dataset.tip2);
+    t.style.left = Math.max(4, Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8)) + "px"; t.style.top = Math.max(4, e.clientY - t.offsetHeight - 12) + "px";
+  });
+  $("#bar-title").textContent = PAGE.title;
+  sessions = remembered(); shell(); side(); draw(); load();
+  // Tells the app that this window is still open.
+  setInterval(function () { fetch("/api/ping").catch(function () {}); }, 60000);
+})();
+</script>
+</body>
+</html>
