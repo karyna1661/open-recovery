@@ -25,7 +25,7 @@ Open Recovery is a Windows app that runs on your PC. It has no account, uploads 
 
 You need Windows, [Python 3.9 or later](https://www.python.org/downloads/), and Claude Code or OpenCode.
 
-1. Download `open-recovery-0.2.0.zip` from Releases and unpack it into a folder of its own.
+1. Download `open-recovery-0.2.0.zip` from [Releases](https://github.com/karyna1661/open-recovery/releases) and unpack it into a folder of its own.
 2. Double-click `Open Recovery.exe`. It is not signed, so Windows may ask you to confirm the first time.
 
 Keep the exe in that folder. To open it from the desktop, make a shortcut to it.
@@ -83,4 +83,4 @@ node docs\shots.cjs        # takes the pictures again
 
 The story behind it: [Your sessions survive a crash. Your place in them doesn't](docs/article.md).
 
-The font is [Inter](https://rsms.me/inter/), under the [SIL Open Font License](fonts/Inter-LICENSE.txt).
+Open Recovery is under the [MIT licence](LICENSE). The font is [Inter](https://rsms.me/inter/), under the [SIL Open Font License](fonts/Inter-LICENSE.txt).
